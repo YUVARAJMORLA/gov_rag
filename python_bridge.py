@@ -20,6 +20,7 @@ import time
 import uuid
 import json
 import traceback
+import concurrent.futures
 from flask import Flask, request, jsonify, Response, stream_with_context
 from dotenv import load_dotenv
 
@@ -61,7 +62,8 @@ try:
         BEDROCK_MODEL_2,
         BEDROCK_MODEL_3,
         BEDROCK_MODEL_4,
-        DATABRICKS_FALLBACK_LLM
+        DATABRICKS_FALLBACK_LLM,
+        get_bedrock_client
     )
     from guardrails import mask_pii, detect_prompt_injection, check_llm_answering
     from tts_service import synthesize_speech_base64
@@ -181,19 +183,66 @@ def rag_query_stream():
             "error": str(e)
         }), 500
 
+def _probe_bedrock_model(model_id: str):
+    """Probes a single AWS Bedrock model via Converse API with maxTokens=1 to verify live status."""
+    call_model_id = "amazon.nova-lite-v1:0" if ("nova-2-5-sonic" in model_id.lower() or "nova-2-sonic" in model_id.lower()) else model_id
+    t0 = time.time()
+    try:
+        client = get_bedrock_client()
+        client.converse(
+            modelId=call_model_id,
+            messages=[{"role": "user", "content": [{"text": "hi"}]}],
+            inferenceConfig={"maxTokens": 1}
+        )
+        return model_id, {
+            "live": True,
+            "latency_ms": round((time.time() - t0) * 1000, 1),
+            "error": None
+        }
+    except Exception as e:
+        return model_id, {
+            "live": False,
+            "latency_ms": round((time.time() - t0) * 1000, 1),
+            "error": str(e)[:120]
+        }
+
+
+def check_bedrock_live_status():
+    """Checks live connectivity and latency for all configured AWS Bedrock models in parallel."""
+    t0 = time.time()
+    model_ids = [BEDROCK_MODEL_1, BEDROCK_MODEL_2, BEDROCK_MODEL_3, BEDROCK_MODEL_4]
+    models_status = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+        for mid, res in executor.map(_probe_bedrock_model, model_ids):
+            models_status[mid] = res
+
+    any_live = any(m["live"] for m in models_status.values())
+    first_error = next((m["error"] for m in models_status.values() if m["error"]), None)
+    return {
+        "live": any_live,
+        "status": "Live" if any_live else "Not Live",
+        "region": os.getenv("AWS_REGION", "us-east-1"),
+        "latency_ms": round((time.time() - t0) * 1000, 1),
+        "error": None if any_live else (first_error or "Bedrock unreachable"),
+        "models": models_status
+    }
+
+
 @app.route('/api/databricks/test', methods=['GET'])
 def test_connections():
-    """Test Databricks Platform, Unity Catalog tables, and Vector Search endpoint."""
+    """Test Databricks Platform, Unity Catalog tables, Vector Search endpoint, and AWS Bedrock."""
     try:
         p_res = test_databricks_platform()
         t_res = test_databricks_tables()
         v_res = test_vector_search_endpoint()
+        b_res = check_bedrock_live_status()
 
         return jsonify({
             "success": True,
             "platform": p_res,
             "tables": t_res,
             "vector": v_res,
+            "bedrock": b_res,
             "timestamp": time.strftime("%Y-%m-%d %H:%M:%S")
         })
     except Exception as e:
@@ -482,6 +531,7 @@ def process_voice_turn():
         }), 500
 
 
+@app.route('/api/config/info', methods=['GET'])
 def get_config_info():
     """Return non-sensitive configuration details for Admin Dashboard."""
     return jsonify({
@@ -503,7 +553,8 @@ def get_config_info():
             "model_1": BEDROCK_MODEL_1,
             "model_2": BEDROCK_MODEL_2,
             "model_3": BEDROCK_MODEL_3,
-            "model_4_voice": BEDROCK_MODEL_4
+            "model_4_voice": BEDROCK_MODEL_4,
+            "live_status": check_bedrock_live_status()
         },
         "available_models": [
             "Auto",

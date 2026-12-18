@@ -739,43 +739,103 @@ export const AdminDashboard = ({ onNavigate }) => {
               </div>
 
               {/* Card 2: AWS Bedrock Converse Models */}
-              <div className="glass-panel" style={{ padding: '24px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ padding: '8px', borderRadius: '8px', background: 'rgba(99, 102, 241, 0.15)' }}>
-                      <Cpu size={20} color="#818cf8" />
-                    </div>
-                    <div>
-                      <h3 style={{ fontSize: '16px', fontWeight: 700 }}>AWS Bedrock Inference</h3>
-                      <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Converse API Multi-Model Chain</div>
-                    </div>
-                  </div>
-                  <span className="pill pill-indigo">us-east-1</span>
-                </div>
+              {(() => {
+                const bedrockLive = testResults?.bedrock || connections?.awsBedrock?.live_status;
+                const m1 = connections?.awsBedrock?.model_1 || 'google.gemma-3-12b-it';
+                const m2 = connections?.awsBedrock?.model_2 || 'nvidia.nemotron-super-3-120b';
+                const m3 = connections?.awsBedrock?.model_3 || 'mistral.devstral-2-123b';
+                const m4 = connections?.awsBedrock?.model_4_voice || 'amazon.nova-2-5-sonic';
+                const region = connections?.awsBedrock?.region || 'us-east-1';
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13px' }}>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>Model 1 (Default RAG): </span>
-                    <span className="pill pill-cyan">google.gemma-3-12b-it</span>
+                const renderModelLiveTag = (modelId) => {
+                  const statusObj = bedrockLive?.models?.[modelId];
+                  if (!statusObj) return null;
+                  return (
+                    <span
+                      style={{
+                        marginLeft: '8px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        color: statusObj.live ? '#34d399' : '#f87171'
+                      }}
+                      title={statusObj.live ? `Live (${statusObj.latency_ms}ms)` : (statusObj.error || 'Not Live')}
+                    >
+                      {statusObj.live ? `● Live (${Math.round(statusObj.latency_ms)}ms)` : '● Not Live'}
+                    </span>
+                  );
+                };
+
+                return (
+                  <div className="glass-panel" style={{ padding: '24px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', gap: '8px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <div style={{ padding: '8px', borderRadius: '8px', background: 'rgba(99, 102, 241, 0.15)' }}>
+                          <Cpu size={20} color="#818cf8" />
+                        </div>
+                        <div>
+                          <h3 style={{ fontSize: '16px', fontWeight: 700 }}>AWS Bedrock Inference</h3>
+                          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Converse API Multi-Model Chain</div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span className="pill pill-indigo">{region}</span>
+                        {bedrockLive ? (
+                          <span
+                            className={`pill ${bedrockLive.live ? 'pill-emerald' : 'pill-rose'}`}
+                            title={bedrockLive.live ? `Verified live (${bedrockLive.latency_ms}ms)` : (bedrockLive.error || 'Bedrock unreachable')}
+                          >
+                            {bedrockLive.live ? `● Live (${Math.round(bedrockLive.latency_ms)}ms)` : '● Not Live'}
+                          </span>
+                        ) : (
+                          <span className="pill pill-amber">
+                            {connLoading ? 'Checking...' : 'Unknown'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13px' }}>
+                      <div>
+                        <span style={{ color: 'var(--text-muted)' }}>Model 1 (Default RAG): </span>
+                        <span className="pill pill-cyan">{m1}</span>
+                        {renderModelLiveTag(m1)}
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--text-muted)' }}>Model 2 (High Intelligence): </span>
+                        <span className="pill pill-emerald">{m2}</span>
+                        {renderModelLiveTag(m2)}
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--text-muted)' }}>Model 3 (Coding / Schemes): </span>
+                        <span className="pill pill-amber">{m3}</span>
+                        {renderModelLiveTag(m3)}
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--text-muted)' }}>Model 4 (Voice-to-Voice): </span>
+                        <span className="pill pill-indigo">{m4}</span>
+                        {renderModelLiveTag(m4)}
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--text-muted)' }}>Databricks Serving Fallback: </span>
+                        <span className="pill pill-rose">databricks-meta-llama-3-3-70b-instruct</span>
+                      </div>
+                      {bedrockLive && !bedrockLive.live && bedrockLive.error && (
+                        <div style={{
+                          marginTop: '6px',
+                          padding: '8px 10px',
+                          background: 'rgba(239, 68, 68, 0.1)',
+                          border: '1px solid rgba(239, 68, 68, 0.3)',
+                          borderRadius: '6px',
+                          fontSize: '11.5px',
+                          color: '#fca5a5'
+                        }}>
+                          ⚠️ {bedrockLive.error}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>Model 2 (High Intelligence): </span>
-                    <span className="pill pill-emerald">nvidia.nemotron-super-3-120b</span>
-                  </div>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>Model 3 (Coding / Schemes): </span>
-                    <span className="pill pill-amber">mistral.devstral-2-123b</span>
-                  </div>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>Model 4 (Voice-to-Voice): </span>
-                    <span className="pill pill-indigo">amazon.nova-2-5-sonic</span>
-                  </div>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>Databricks Serving Fallback: </span>
-                    <span className="pill pill-rose">databricks-meta-llama-3-3-70b-instruct</span>
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Card 3: MongoDB Database (User Privacy Fortress) */}
               <div className="glass-panel" style={{ padding: '24px' }}>
